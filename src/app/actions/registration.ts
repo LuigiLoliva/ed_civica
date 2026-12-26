@@ -12,11 +12,14 @@ import {
   notifyStudentStatusChange,
 } from "@/lib/auth/registration-email";
 import {
+  countActiveAdmins,
   deleteUserCompletely,
   getProfileById,
   listAdminEmails,
+  updateProfileRole,
   updateProfileStatus,
 } from "@/lib/auth/profiles-store";
+import { validateProfileRoleChange } from "@/lib/auth/role-moderation";
 import { getCurrentProfile, isAdmin } from "@/lib/auth/roles";
 import { getClientIp, hashIp } from "@/lib/comments/ip";
 import { checkRateLimit } from "@/lib/comments/rate-limit";
@@ -24,7 +27,7 @@ import { verifyTurnstileToken } from "@/lib/comments/turnstile";
 import { getSiteSettings } from "@/lib/site-settings/get-site-settings";
 import { createClient } from "@/lib/supabase/server";
 import { createServiceClient } from "@/lib/supabase/service";
-import type { ProfileStatus } from "@/types/database";
+import type { ProfileStatus, UserRole } from "@/types/database";
 
 export type RegisterState = {
   error?: string;
@@ -296,6 +299,46 @@ export async function setUserStatusAction(
   return {
     ok: true,
     message: status === "active" ? "Account riattivato." : "Account sospeso.",
+  };
+}
+
+export async function setUserRoleAction(
+  userId: string,
+  nextRole: UserRole,
+): Promise<UserModerationResult> {
+  const gate = await assertAdmin();
+  if (!gate.ok) return gate;
+
+  const me = await getCurrentProfile();
+  if (!me?.id) {
+    return { ok: false, error: "Sessione non valida." };
+  }
+
+  const target = await getProfileById(userId);
+  if (!target) {
+    return { ok: false, error: "Utente non trovato." };
+  }
+
+  const activeAdminCount = await countActiveAdmins();
+  const check = validateProfileRoleChange({
+    target,
+    nextRole,
+    activeAdminCount,
+  });
+  if (!check.ok) return check;
+
+  const updated = await updateProfileRole(userId, nextRole);
+  if (!updated) {
+    return { ok: false, error: "Aggiornamento ruolo non riuscito." };
+  }
+
+  revalidatePath("/admin/utenti");
+  return {
+    ok: true,
+    message:
+      nextRole === "admin"
+        ? "Utente promosso ad amministratore."
+        : "Ruolo amministratore rimosso.",
   };
 }
 

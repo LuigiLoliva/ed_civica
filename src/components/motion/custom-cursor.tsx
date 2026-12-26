@@ -3,13 +3,16 @@
 import {
   motion,
   useMotionValue,
-  useSpring,
   AnimatePresence,
 } from "framer-motion";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { usePrefersReducedMotion } from "@/hooks/use-prefers-reduced-motion";
-import { motionSpring } from "@/lib/motion/tokens";
+import { damp, lerp } from "@/lib/motion/damp";
+import {
+  motionCursorFollowRate,
+  motionSpring,
+} from "@/lib/motion/tokens";
 
 type CursorMode = "default" | "link" | "cta" | "media" | "text" | "hidden";
 
@@ -24,10 +27,9 @@ export function CustomCursor() {
   const [visible, setVisible] = useState(false);
   const [mode, setMode] = useState<CursorMode>("default");
 
-  const rawX = useMotionValue(-100);
-  const rawY = useMotionValue(-100);
-  const x = useSpring(rawX, motionSpring.cursor);
-  const y = useSpring(rawY, motionSpring.cursor);
+  const x = useMotionValue(-100);
+  const y = useMotionValue(-100);
+  const targetRef = useRef({ x: -100, y: -100 });
 
   useEffect(() => {
     if (reduceMotion) return;
@@ -43,8 +45,8 @@ export function CustomCursor() {
     if (!enabled) return;
 
     const onMove = (event: MouseEvent) => {
-      rawX.set(event.clientX);
-      rawY.set(event.clientY);
+      targetRef.current.x = event.clientX;
+      targetRef.current.y = event.clientY;
       setVisible(true);
 
       const target = event.target as HTMLElement | null;
@@ -62,21 +64,39 @@ export function CustomCursor() {
     };
 
     const onLeave = () => setVisible(false);
-    const onDown = () => setMode((m) => (m === "default" ? m : m));
 
     window.addEventListener("mousemove", onMove, { passive: true });
     document.documentElement.addEventListener("mouseleave", onLeave);
-    window.addEventListener("mousedown", onDown);
 
     document.documentElement.classList.add("has-custom-cursor");
 
     return () => {
       window.removeEventListener("mousemove", onMove);
       document.documentElement.removeEventListener("mouseleave", onLeave);
-      window.removeEventListener("mousedown", onDown);
       document.documentElement.classList.remove("has-custom-cursor");
     };
-  }, [enabled, rawX, rawY]);
+  }, [enabled]);
+
+  useEffect(() => {
+    if (!enabled) return;
+
+    let raf = 0;
+    let last = performance.now();
+
+    const tick = (now: number) => {
+      const dtFrames = Math.min((now - last) / (1000 / 60), 3);
+      last = now;
+      const ease = damp(motionCursorFollowRate, dtFrames);
+      const tx = targetRef.current.x;
+      const ty = targetRef.current.y;
+      x.set(lerp(x.get(), tx, ease));
+      y.set(lerp(y.get(), ty, ease));
+      raf = requestAnimationFrame(tick);
+    };
+
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [enabled, x, y]);
 
   if (!enabled || reduceMotion) return null;
 
@@ -103,7 +123,12 @@ export function CustomCursor() {
               height: size,
               opacity: mode === "text" ? 0.35 : 1,
             }}
-            transition={{ type: "spring", ...motionSpring.soft }}
+            transition={{
+              type: "spring",
+              ...motionSpring.cursor,
+              restDelta: 0.25,
+              restSpeed: 0.25,
+            }}
           >
             {label}
           </motion.div>

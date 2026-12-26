@@ -9,6 +9,7 @@ import {
   createStudentManuallyAction,
   deleteUserAction,
   rejectRegistrationAction,
+  setUserRoleAction,
   setUserStatusAction,
 } from "@/app/actions/registration";
 import { AdminOnlyNotice } from "@/components/admin/AdminOnlyNotice";
@@ -21,10 +22,12 @@ import type { Profile } from "@/types/database";
 
 export function UtentiClient({
   serverCanManage,
+  currentUserId,
   profiles,
   usingLiveData,
 }: {
   serverCanManage: boolean | null;
+  currentUserId: string | null;
   profiles: Profile[];
   usingLiveData: boolean;
 }) {
@@ -86,7 +89,8 @@ export function UtentiClient({
           Utenti
         </h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          Approva le richieste di registrazione, sospendi o elimina account.
+          Approva le richieste di registrazione, gestisci ruoli admin, sospendi o
+          elimina account.
           {!usingLiveData
             ? " Dati demo locali (collega Supabase + service role per l'elenco reale)."
             : null}
@@ -231,8 +235,14 @@ export function UtentiClient({
                   </td>
                   <td className="px-3 py-3 text-muted-foreground">{u.email}</td>
                   <td className="px-3 py-3">
-                    <span className="rounded-full bg-muted px-2 py-0.5 text-xs capitalize">
-                      {u.role}
+                    <span
+                      className={
+                        u.role === "admin"
+                          ? "rounded-full bg-[#1E3A8A]/10 px-2 py-0.5 text-xs font-medium text-[#1E3A8A]"
+                          : "rounded-full bg-muted px-2 py-0.5 text-xs capitalize"
+                      }
+                    >
+                      {u.role === "admin" ? "Admin" : "Studente"}
                     </span>
                   </td>
                   <td className="px-3 py-3">
@@ -242,6 +252,45 @@ export function UtentiClient({
                   </td>
                   <td className="px-3 py-3">
                     <div className="flex flex-wrap gap-2">
+                      {u.role === "studente" && u.status === "active" ? (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          disabled={pending}
+                          onClick={() => {
+                            if (
+                              !window.confirm(
+                                `Confermi di promuovere ${u.email} ad amministratore? Avrà accesso completo al pannello.`,
+                              )
+                            ) {
+                              return;
+                            }
+                            run(setUserRoleAction(u.id, "admin"));
+                          }}
+                        >
+                          Promuovi admin
+                        </Button>
+                      ) : null}
+                      {u.role === "admin" ? (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          disabled={pending}
+                          onClick={() => {
+                            const self =
+                              currentUserId !== null && u.id === currentUserId;
+                            const msg = self
+                              ? "Rimuovere il ruolo admin dal tuo account? Perderai i permessi di amministrazione."
+                              : `Rimuovere il ruolo admin da ${u.email}?`;
+                            if (!window.confirm(msg)) return;
+                            run(setUserRoleAction(u.id, "studente"));
+                          }}
+                        >
+                          Rimuovi admin
+                        </Button>
+                      ) : null}
                       {u.role === "studente" && u.status === "active" ? (
                         <Button
                           type="button"
