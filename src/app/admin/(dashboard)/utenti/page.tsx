@@ -39,6 +39,7 @@ export default async function UtentiPage() {
   return (
     <UtentiClient
       serverCanManage={canManage}
+      currentUserId={profile?.id ?? null}
       profiles={profiles}
       usingLiveData={fromDb.length > 0}
     />

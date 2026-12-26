@@ -80,6 +80,23 @@ export async function updateProfileStatus(
   return normalizeProfileRow(data as Profile);
 }
 
+export async function countActiveAdmins(): Promise<number> {
+  const service = createServiceClient();
+  if (!service) return 0;
+
+  const { count, error } = await service
+    .from("profiles")
+    .select("id", { count: "exact", head: true })
+    .eq("role", "admin")
+    .eq("status", "active");
+
+  if (error) {
+    console.error("[profiles] countActiveAdmins:", error);
+    return 0;
+  }
+  return count ?? 0;
+}
+
 export async function updateProfileRole(
   id: string,
   role: UserRole,
