@@ -4,8 +4,14 @@ import { ArticlesGrid } from "@/components/articles/articles-grid";
 import { ArticlesListingBanner } from "@/components/articles/articles-listing-banner";
 import styles from "@/components/content-stage/content-stage.module.css";
 import { Reveal } from "@/components/motion/reveal";
-import { articles, getTopicBySlug, topics } from "@/lib/mock-data";
+import {
+  getTopicBySlug,
+  listPublicTopics,
+  listPublishedArticles,
+} from "@/lib/articles/public-catalog";
 import { getSiteSettings } from "@/lib/site-settings/get-site-settings";
+
+export const dynamic = "force-dynamic";
 
 export async function generateMetadata(): Promise<Metadata> {
   const settings = await getSiteSettings();
@@ -22,6 +28,11 @@ type ArticoliPageProps = {
 export default async function ArticoliPage({ searchParams }: ArticoliPageProps) {
   const params = await searchParams;
   const selected = params.argomento;
+  const [articles, topics] = await Promise.all([
+    listPublishedArticles(),
+    listPublicTopics(),
+  ]);
+
   const filtered = selected
     ? articles.filter((article) => article.topicSlug === selected)
     : articles;
@@ -34,7 +45,7 @@ export default async function ArticoliPage({ searchParams }: ArticoliPageProps) 
   );
 
   const filterName = selected
-    ? (getTopicBySlug(selected)?.name ?? selected)
+    ? ((await getTopicBySlug(selected))?.name ?? selected)
     : undefined;
 
   return (

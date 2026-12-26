@@ -1,27 +1,33 @@
-"use client";
-
 import Link from "next/link";
-import { useParams } from "next/navigation";
-import { useEffect, useState } from "react";
+
 import { ArticleForm } from "@/components/admin/ArticleForm";
-import { getArticleById } from "@/lib/mock/store";
-import type { MockArticle } from "@/lib/mock/article-types";
+import { ModificaArticoloDemo } from "@/components/admin/ModificaArticoloDemo";
+import {
+  getAdminArticleById,
+  listAdminTopics,
+} from "@/lib/articles/admin-store";
+import { getCurrentProfile, isSupabaseConfigured } from "@/lib/auth/roles";
 
-export default function ModificaArticoloPage() {
-  const params = useParams<{ id: string }>();
-  const [article, setArticle] = useState<MockArticle | null | undefined>(
-    undefined,
-  );
+export const dynamic = "force-dynamic";
 
-  useEffect(() => {
-    setArticle(getArticleById(params.id) ?? null);
-  }, [params.id]);
+type PageProps = {
+  params: Promise<{ id: string }>;
+};
 
-  if (article === undefined) {
-    return <p className="text-muted-foreground">Caricamento…</p>;
+export default async function ModificaArticoloPage({ params }: PageProps) {
+  const { id } = await params;
+  const useSupabase = isSupabaseConfigured() && Boolean(await getCurrentProfile());
+
+  if (!useSupabase) {
+    return <ModificaArticoloDemo id={id} />;
   }
 
-  if (article === null) {
+  const [article, topics] = await Promise.all([
+    getAdminArticleById(id),
+    listAdminTopics(),
+  ]);
+
+  if (!article) {
     return (
       <div className="rounded-lg border border-destructive/30 bg-destructive/10 p-4 text-destructive">
         Articolo non trovato.
@@ -34,5 +40,11 @@ export default function ModificaArticoloPage() {
     );
   }
 
-  return <ArticleForm article={article} />;
+  return (
+    <ArticleForm
+      article={article}
+      topics={topics}
+      useSupabase
+    />
+  );
 }
