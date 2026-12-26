@@ -8,30 +8,37 @@ import { HomeStatsChapter } from "@/components/home/home-stats-chapter";
 import { games } from "@/data/games";
 import { quizzes } from "@/data/quizzes";
 import {
-  getFeaturedArticles,
-  getLatestArticles,
+  getFeaturedPublishedArticles,
+  getLatestPublishedArticles,
+  getPublicArticleStats,
   getTopicBySlug,
-  mockStats,
-} from "@/lib/mock-data";
+} from "@/lib/articles/public-catalog";
 import { getSiteSettings } from "@/lib/site-settings/get-site-settings";
 
 export default async function HomePage() {
   const settings = await getSiteSettings();
-  const featured = getFeaturedArticles();
-  const latest = getLatestArticles(3);
+  const [featured, latest, stats] = await Promise.all([
+    getFeaturedPublishedArticles(),
+    getLatestPublishedArticles(3),
+    getPublicArticleStats(),
+  ]);
   const gameTeasers = games.slice(0, 4);
   const tagline =
     settings.tagline ||
     "Voci della scuola su ONU, pace, giustizia e partnership.";
 
-  const featuredItems = featured.map((article) => ({
-    article,
-    topic: getTopicBySlug(article.topicSlug),
-  }));
-  const latestItems = latest.map((article) => ({
-    article,
-    topic: getTopicBySlug(article.topicSlug),
-  }));
+  const featuredItems = await Promise.all(
+    featured.map(async (article) => ({
+      article,
+      topic: await getTopicBySlug(article.topicSlug),
+    })),
+  );
+  const latestItems = await Promise.all(
+    latest.map(async (article) => ({
+      article,
+      topic: await getTopicBySlug(article.topicSlug),
+    })),
+  );
 
   return (
     <div>
@@ -44,8 +51,8 @@ export default async function HomePage() {
         <HomeMarquee />
 
         <HomeStatsChapter
-          articles={mockStats.articles}
-          authors={mockStats.authors}
+          articles={stats.articles}
+          authors={stats.authors}
           quizzes={quizzes.length}
         />
 

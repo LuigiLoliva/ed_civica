@@ -8,7 +8,8 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { getCurrentProfile, isAdmin } from "@/lib/auth/roles";
+import { listAdminTopics } from "@/lib/articles/admin-store";
+import { getCurrentProfile, isAdmin, isSupabaseConfigured } from "@/lib/auth/roles";
 
 export const dynamic = "force-dynamic";
 
@@ -58,6 +59,8 @@ const sections = [
 export default async function AdminDashboardPage() {
   const profile = await getCurrentProfile();
   const admin = isAdmin(profile);
+  const useSupabase = isSupabaseConfigured() && Boolean(profile);
+  const topics = useSupabase ? await listAdminTopics() : undefined;
 
   return (
     <div className="space-y-8">
@@ -89,7 +92,7 @@ export default async function AdminDashboardPage() {
         </p>
       ) : null}
 
-      <ArticleDashboard />
+      <ArticleDashboard useSupabase={useSupabase} topics={topics} />
     </div>
   );
 }

@@ -1,12 +1,19 @@
 import type { MetadataRoute } from "next";
 
-import { articles, topics } from "@/lib/mock-data";
+import {
+  listPublicTopics,
+  listPublishedArticles,
+} from "@/lib/articles/public-catalog";
 import { siteConfig } from "@/lib/site-config";
 
-/** Sitemap pubblica: route statiche + articoli/argomenti mock (poi da Supabase). */
-export default function sitemap(): MetadataRoute.Sitemap {
+/** Sitemap pubblica: route statiche + articoli/argomenti (Supabase o demo). */
+export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const base = siteConfig.url;
   const now = new Date();
+  const [articles, topics] = await Promise.all([
+    listPublishedArticles(),
+    listPublicTopics(),
+  ]);
 
   const staticRoutes: MetadataRoute.Sitemap = [
     { url: base, lastModified: now, changeFrequency: "weekly", priority: 1 },

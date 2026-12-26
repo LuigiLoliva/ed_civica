@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { saveArticleAction } from "@/app/actions/articles";
 import { useMockAuth } from "@/lib/mock/auth-context";
 import {
   canEditArticle,
@@ -22,7 +23,7 @@ import {
   saveArticle,
   setArticleStatus,
 } from "@/lib/mock/store";
-import type { MockArticle } from "@/lib/mock/article-types";
+import type { MockArticle, MockTopic } from "@/lib/mock/article-types";
 import { slugify } from "@/lib/format";
 import { siteConfig } from "@/lib/site-config";
 import {
@@ -32,6 +33,10 @@ import {
 
 interface ArticleFormProps {
   article?: MockArticle;
+  /** Argomenti da DB; in demo si usano quelli in localStorage. */
+  topics?: MockTopic[];
+  /** Persistenza su Supabase (sessione reale). */
+  useSupabase?: boolean;
 }
 
 function emptyDefaults(
@@ -58,10 +63,17 @@ function emptyDefaults(
   };
 }
 
-export function ArticleForm({ article }: ArticleFormProps) {
+export function ArticleForm({
+  article,
+  topics: topicsProp,
+  useSupabase = false,
+}: ArticleFormProps) {
   const { user, ready, isAdmin } = useMockAuth();
   const router = useRouter();
-  const topics = useMemo(() => getTopics(), []);
+  const topics = useMemo(
+    () => topicsProp ?? getTopics(),
+    [topicsProp],
+  );
   const [slugManual, setSlugManual] = useState(Boolean(article));
   const [saveMsg, setSaveMsg] = useState<string | null>(null);
   const [preview, setPreview] = useState(false);
@@ -107,7 +119,7 @@ export function ArticleForm({ article }: ArticleFormProps) {
     }
   }, [title, slugManual, setValue]);
 
-  const persist = (
+  const persistLocal = (
     data: ArticleEditorValues,
     status = article?.status ?? ("bozza" as const),
   ): MockArticle => {
@@ -125,13 +137,21 @@ export function ArticleForm({ article }: ArticleFormProps) {
       sources: data.sources,
       status,
       authorUserId: article?.authorUserId ?? user.id,
-      featured:
-        isAdmin ? data.featured : (article?.featured ?? false),
+      featured: isAdmin ? data.featured : (article?.featured ?? false),
       createdAt: article?.createdAt ?? now,
       updatedAt: now,
       publishedAt:
         status === "pubblicato" ? (article?.publishedAt ?? now) : null,
     });
+  };
+
+  const persistRemote = async (
+    data: ArticleEditorValues,
+    status: MockArticle["status"],
+  ): Promise<MockArticle> => {
+    const result = await saveArticleAction(articleIdRef.current, data, status);
+    if (!result.ok) throw new Error(result.message);
+    return result.article;
   };
 
   useEffect(() => {
@@ -145,16 +165,24 @@ export function ArticleForm({ article }: ArticleFormProps) {
         setSaveMsg("Autosave in attesa: completa i campi obbligatori");
         return;
       }
-      try {
-        const status =
-          article?.status === "pubblicato" ? "pubblicato" : "bozza";
-        persist(parsed.data, status);
-        setSaveMsg(
-          `Bozza salvata · ${new Date().toLocaleTimeString("it-IT")}`,
-        );
-      } catch {
-        setSaveMsg("Errore autosave");
-      }
+      void (async () => {
+        try {
+          const status =
+            article?.status === "pubblicato" ? "pubblicato" : "bozza";
+          if (useSupabase) {
+            await persistRemote(parsed.data, status);
+          } else {
+            persistLocal(parsed.data, status);
+          }
+          setSaveMsg(
+            `Bozza salvata · ${new Date().toLocaleTimeString("it-IT")}`,
+          );
+        } catch (err) {
+          setSaveMsg(
+            err instanceof Error ? err.message : "Errore autosave",
+          );
+        }
+      })();
     }, 2500);
 
     return () => {
@@ -163,28 +191,49 @@ export function ArticleForm({ article }: ArticleFormProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [values, isDirty, editable, user]);
 
-  const onSaveDraft = handleSubmit((data) => {
-    const saved = persist(
-      data,
-      article?.status === "pubblicato" ? "pubblicato" : "bozza",
-    );
-    setSaveMsg("Salvato");
-    if (!article) router.replace(`/admin/articoli/${saved.id}`);
+  const onSaveDraft = handleSubmit(async (data) => {
+    try {
+      const status =
+        article?.status === "pubblicato" ? "pubblicato" : "bozza";
+      const saved = useSupabase
+        ? await persistRemote(data, status)
+        : persistLocal(data, status);
+      setSaveMsg("Salvato");
+      if (!article) router.replace(`/admin/articoli/${saved.id}`);
+    } catch (err) {
+      setSaveMsg(err instanceof Error ? err.message : "Errore salvataggio");
+    }
   });
 
-  const onSubmitReview = handleSubmit((data) => {
-    const saved = persist(data, "bozza");
-    setArticleStatus(saved.id, "in_revisione");
-    setSaveMsg("Inviato in revisione");
-    router.push("/admin");
+  const onSubmitReview = handleSubmit(async (data) => {
+    try {
+      if (useSupabase) {
+        await persistRemote(data, "in_revisione");
+      } else {
+        const saved = persistLocal(data, "bozza");
+        setArticleStatus(saved.id, "in_revisione");
+      }
+      setSaveMsg("Inviato in revisione");
+      router.push("/admin");
+    } catch (err) {
+      setSaveMsg(err instanceof Error ? err.message : "Errore invio");
+    }
   });
 
-  const onPublish = handleSubmit((data) => {
+  const onPublish = handleSubmit(async (data) => {
     if (!user || !canPublish(user)) return;
-    const saved = persist(data, "in_revisione");
-    setArticleStatus(saved.id, "pubblicato");
-    setSaveMsg("Pubblicato");
-    router.push("/admin");
+    try {
+      if (useSupabase) {
+        await persistRemote(data, "pubblicato");
+      } else {
+        const saved = persistLocal(data, "in_revisione");
+        setArticleStatus(saved.id, "pubblicato");
+      }
+      setSaveMsg("Pubblicato");
+      router.push("/admin");
+    } catch (err) {
+      setSaveMsg(err instanceof Error ? err.message : "Errore pubblicazione");
+    }
   });
 
   if (!ready || !user) {

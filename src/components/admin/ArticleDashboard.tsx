@@ -1,12 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Plus, Send, Check, RotateCcw, Pencil } from "lucide-react";
 import { StatusBadge } from "@/components/admin/StatusBadge";
 import { MockRoleSwitcher } from "@/components/admin/MockRoleSwitcher";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import {
+  listAdminArticlesAction,
+  setArticleStatusAction,
+} from "@/app/actions/articles";
 import { useMockAuth } from "@/lib/mock/auth-context";
 import {
   canEditArticle,
@@ -15,6 +19,7 @@ import {
   setArticleStatus,
   visibleArticlesFor,
 } from "@/lib/mock/store";
+import type { MockTopic } from "@/lib/mock/article-types";
 import type { ArticleStatus, MockArticle } from "@/lib/mock/article-types";
 import { formatDateIt } from "@/lib/format";
 
@@ -25,8 +30,17 @@ const STATUSES: Array<ArticleStatus | "tutti"> = [
   "pubblicato",
 ];
 
-export function ArticleDashboard() {
+export function ArticleDashboard({
+  useSupabase = false,
+  topics: topicsProp,
+}: {
+  useSupabase?: boolean;
+  topics?: MockTopic[];
+}) {
   const { user, ready, usingDemo, isAdmin } = useMockAuth();
+  const [remoteArticles, setRemoteArticles] = useState<MockArticle[] | null>(
+    null,
+  );
   const [statusFilter, setStatusFilter] = useState<ArticleStatus | "tutti">(
     "tutti",
   );
@@ -34,15 +48,31 @@ export function ArticleDashboard() {
   const [authorFilter, setAuthorFilter] = useState("");
   const [tick, setTick] = useState(0);
 
+  const refreshRemote = useCallback(async () => {
+    if (!useSupabase) return;
+    const rows = await listAdminArticlesAction();
+    setRemoteArticles(rows);
+  }, [useSupabase]);
+
+  useEffect(() => {
+    void refreshRemote();
+  }, [refreshRemote, tick]);
+
   const topics = useMemo(() => {
     void tick;
-    return getTopics();
-  }, [tick]);
+    return topicsProp ?? getTopics();
+  }, [tick, topicsProp]);
+
+  const allArticles = useMemo(() => {
+    if (useSupabase) return remoteArticles ?? [];
+    if (!user) return [];
+    return visibleArticlesFor(user);
+  }, [useSupabase, remoteArticles, user]);
 
   const filtered = useMemo(() => {
     void tick;
-    if (!user) return [];
-    return visibleArticlesFor(user).filter((a) => {
+    if (!user && !useSupabase) return [];
+    return allArticles.filter((a) => {
       if (statusFilter !== "tutti" && a.status !== statusFilter) return false;
       if (topicFilter !== "tutti" && a.topicId !== topicFilter) return false;
       if (authorFilter.trim()) {
@@ -56,7 +86,11 @@ export function ArticleDashboard() {
       }
       return true;
     });
-  }, [user, tick, statusFilter, topicFilter, authorFilter]);
+  }, [user, useSupabase, allArticles, tick, statusFilter, topicFilter, authorFilter]);
+
+  if (useSupabase && remoteArticles === null) {
+    return <p className="text-muted-foreground">Caricamento articoli…</p>;
+  }
 
   if (!ready || !user) {
     return (
@@ -70,12 +104,20 @@ export function ArticleDashboard() {
     topics.find((t) => t.id === id)?.name ?? "—";
   const refresh = () => setTick((n) => n + 1);
 
-  const transition = (article: MockArticle, next: ArticleStatus) => {
+  const transition = async (article: MockArticle, next: ArticleStatus) => {
     if (next === "pubblicato" && !canPublish(user)) {
       alert("Solo un admin può pubblicare gli articoli.");
       return;
     }
-    setArticleStatus(article.id, next);
+    if (useSupabase) {
+      const result = await setArticleStatusAction(article.id, next);
+      if (!result.ok) {
+        alert(result.message);
+        return;
+      }
+    } else {
+      setArticleStatus(article.id, next);
+    }
     refresh();
   };
 
@@ -212,9 +254,9 @@ export function ArticleDashboard() {
                             type="button"
                             size="sm"
                             variant="secondary"
-                            onClick={() =>
-                              transition(article, "in_revisione")
-                            }
+                            onClick={() => {
+                              void transition(article, "in_revisione");
+                            }}
                           >
                             <Send className="size-3.5" />
                             In revisione
@@ -225,7 +267,9 @@ export function ArticleDashboard() {
                           <Button
                             type="button"
                             size="sm"
-                            onClick={() => transition(article, "pubblicato")}
+                            onClick={() => {
+                              void transition(article, "pubblicato");
+                            }}
                           >
                             <Check className="size-3.5" />
                             Pubblica
@@ -238,7 +282,9 @@ export function ArticleDashboard() {
                             type="button"
                             size="sm"
                             variant="ghost"
-                            onClick={() => transition(article, "bozza")}
+                            onClick={() => {
+                              void transition(article, "bozza");
+                            }}
                           >
                             <RotateCcw className="size-3.5" />
                             {article.status === "pubblicato"

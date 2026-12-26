@@ -9,20 +9,22 @@ import { ArticleReadingBody } from "@/components/articles/article-reading-body";
 import { CommentsSection } from "@/components/comments/comments-section";
 import { Reveal } from "@/components/motion/reveal";
 import { Button } from "@/components/ui/button";
+import {
+  getPublishedArticleBySlug,
+  getRelatedPublishedArticles,
+  getTopicBySlug,
+} from "@/lib/articles/public-catalog";
 import { listApprovedComments } from "@/lib/comments/store";
 import { formatDateIt } from "@/lib/format";
-import {
-  articles,
-  getArticleBySlug,
-  getRelatedArticles,
-  getTopicBySlug,
-} from "@/lib/mock-data";
+import { isSupabaseConfigured } from "@/lib/supabase/service";
 
 type ArticlePageProps = {
   params: Promise<{ slug: string }>;
 };
 
 export async function generateStaticParams() {
+  if (isSupabaseConfigured()) return [];
+  const { articles } = await import("@/lib/mock-data");
   return articles.map((article) => ({ slug: article.slug }));
 }
 
@@ -30,7 +32,7 @@ export async function generateMetadata({
   params,
 }: ArticlePageProps): Promise<Metadata> {
   const { slug } = await params;
-  const article = getArticleBySlug(slug);
+  const article = await getPublishedArticleBySlug(slug);
   if (!article) return { title: "Articolo non trovato" };
 
   return {
@@ -47,14 +49,19 @@ export async function generateMetadata({
 
 export default async function ArticlePage({ params }: ArticlePageProps) {
   const { slug } = await params;
-  const article = getArticleBySlug(slug);
+  const article = await getPublishedArticleBySlug(slug);
   if (!article) notFound();
 
-  const topic = getTopicBySlug(article.topicSlug);
-  const related = getRelatedArticles(article);
-  // Chiave pubblica = slug (testo). Lo store risolve a UUID solo se l'articolo
-  // esiste in Supabase; altrimenti resta sul file store (mai slug → colonna uuid).
+  const topic = await getTopicBySlug(article.topicSlug);
+  const related = await getRelatedPublishedArticles(article);
   const comments = await listApprovedComments(article.slug);
+
+  const relatedWithTopics = await Promise.all(
+    related.map(async (item) => ({
+      item,
+      topic: await getTopicBySlug(item.topicSlug),
+    })),
+  );
 
   return (
     <article className={`${styles.contentAtmosphere} pb-16`}>
@@ -137,11 +144,11 @@ export default async function ArticlePage({ params }: ArticlePageProps) {
               Articoli correlati
             </h2>
             <div className="mt-6 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-              {related.map((item, index) => (
+              {relatedWithTopics.map(({ item, topic }, index) => (
                 <ArticleCard
                   key={item.slug}
                   article={item}
-                  topic={getTopicBySlug(item.topicSlug)}
+                  topic={topic}
                   index={index}
                 />
               ))}
