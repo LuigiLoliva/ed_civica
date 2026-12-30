@@ -15,6 +15,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { saveArticleAction } from "@/app/actions/articles";
+import { replaceDataUrlsWithStorage } from "@/lib/articles/upload-article-images";
 import { useMockAuth } from "@/lib/mock/auth-context";
 import {
   canEditArticle,
@@ -149,7 +150,13 @@ export function ArticleForm({
     data: ArticleEditorValues,
     status: MockArticle["status"],
   ): Promise<MockArticle> => {
-    const result = await saveArticleAction(articleIdRef.current, data, status);
+    if (!user) throw new Error("Non autenticato");
+    const payload = await replaceDataUrlsWithStorage(
+      user.id,
+      articleIdRef.current,
+      data,
+    );
+    const result = await saveArticleAction(articleIdRef.current, payload, status);
     if (!result.ok) throw new Error(result.message);
     return result.article;
   };
