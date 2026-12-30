@@ -24,7 +24,7 @@ const nextConfig: NextConfig = {
   experimental: {
     // Utile quando si caricano immagini articolo dal client
     serverActions: {
-      bodySizeLimit: "4mb",
+      bodySizeLimit: "8mb",
     },
   },
   async headers() {

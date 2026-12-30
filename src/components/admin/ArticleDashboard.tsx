@@ -55,7 +55,10 @@ export function ArticleDashboard({
   }, [useSupabase]);
 
   useEffect(() => {
-    void refreshRemote();
+    void refreshRemote().catch((err) => {
+      console.error("[ArticleDashboard] listAdminArticlesAction:", err);
+      setRemoteArticles([]);
+    });
   }, [refreshRemote, tick]);
 
   const topics = useMemo(() => {
@@ -118,6 +121,7 @@ export function ArticleDashboard({
     } else {
       setArticleStatus(article.id, next);
     }
+    await refreshRemote();
     refresh();
   };
 

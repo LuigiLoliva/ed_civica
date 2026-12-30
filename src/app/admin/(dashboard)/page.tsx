@@ -92,6 +92,14 @@ export default async function AdminDashboardPage() {
         </p>
       ) : null}
 
+      {useSupabase && topics?.length === 0 ? (
+        <p className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
+          Nessun argomento nel database: esegui lo seed{" "}
+          <code>supabase/seed/01_topics.sql</code> prima di creare articoli (il
+          salvataggio richiede un <code>topic_id</code> UUID).
+        </p>
+      ) : null}
+
       <ArticleDashboard useSupabase={useSupabase} topics={topics} />
     </div>
   );

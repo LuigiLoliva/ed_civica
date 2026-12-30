@@ -174,10 +174,20 @@ export function rowToAdminArticle(row: ArticleRowWithRelations): AdminArticle {
   };
 }
 
-export const ARTICLE_RELATION_SELECT = `
-  *,
-  topics ( slug, name, description, color ),
+/** Figli articolo; l'argomento si risolve con `topic_id` (evita embed PostgREST fragile). */
+export const ARTICLE_CHILDREN_SELECT = `
   article_authors ( id, first_name, last_name, sort_order ),
   article_images ( id, storage_path, alt_text, caption, credit, is_cover, sort_order ),
   article_sources ( id, title, url, consulted_at, sort_order )
+`;
+
+export const ARTICLE_RELATION_SELECT = `
+  *,
+  ${ARTICLE_CHILDREN_SELECT}
+`;
+
+export const ARTICLE_RELATION_SELECT_WITH_TOPIC = `
+  *,
+  topics ( slug, name, description, color ),
+  ${ARTICLE_CHILDREN_SELECT}
 `;

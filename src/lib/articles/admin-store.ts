@@ -14,11 +14,14 @@ import {
 } from "@/lib/articles/image-url";
 import { estimateReadingMinutes } from "@/lib/articles/reading-time";
 import { canAccessAdmin, getCurrentProfile, isAdmin } from "@/lib/auth/roles";
-import { createClient } from "@/lib/supabase/server";
+import { createWriteClient } from "@/lib/supabase/clients";
 import { isSupabaseConfigured } from "@/lib/supabase/service";
 import type { MockArticle, MockTopic } from "@/lib/mock/article-types";
 import type { ArticleEditorValues } from "@/lib/validations/article";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import type { ArticleStatus, Topic } from "@/types/database";
+
+type ArticleSupabaseClient = SupabaseClient;
 
 function normalizeArticleRow(data: unknown): ArticleRowWithRelations | null {
   if (!data || typeof data !== "object") return null;
@@ -33,8 +36,23 @@ async function requireArticleClient() {
   if (!canAccessAdmin(profile)) {
     throw new Error("Accesso admin negato");
   }
-  const supabase = await createClient();
-  return { supabase, profile: profile! };
+
+  const write = await createWriteClient();
+  if (!write) {
+    throw new Error("Supabase non configurato");
+  }
+
+  if (write.mode !== "service") {
+    const {
+      data: { user },
+      error,
+    } = await write.client.auth.getUser();
+    if (error || !user || user.id !== profile!.id) {
+      throw new Error("Sessione scaduta. Esci e accedi di nuovo.");
+    }
+  }
+
+  return { supabase: write.client, profile: profile! };
 }
 
 export async function listAdminTopics(): Promise<MockTopic[]> {
@@ -90,7 +108,7 @@ export async function listAdminArticles(): Promise<MockArticle[]> {
 }
 
 async function resolveImageStoragePath(
-  supabase: Awaited<ReturnType<typeof createClient>>,
+  supabase: ArticleSupabaseClient,
   authorId: string,
   articleId: string,
   image: ArticleEditorValues["images"][number],
@@ -121,7 +139,7 @@ async function resolveImageStoragePath(
 }
 
 async function syncChildren(
-  supabase: Awaited<ReturnType<typeof createClient>>,
+  supabase: ArticleSupabaseClient,
   authorId: string,
   articleId: string,
   values: ArticleEditorValues,

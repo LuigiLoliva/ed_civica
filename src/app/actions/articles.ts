@@ -22,6 +22,24 @@ export type ArticleActionResult =
   | { ok: true; article: MockArticle }
   | { ok: false; message: string };
 
+function normalizeHttpUrl(url: string): string {
+  const trimmed = url.trim();
+  if (!trimmed) return trimmed;
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  return `https://${trimmed}`;
+}
+
+function normalizeEditorValues(values: ArticleEditorValues): ArticleEditorValues {
+  return {
+    ...values,
+    sources: values.sources.map((source) => ({
+      ...source,
+      title: source.title.trim(),
+      url: normalizeHttpUrl(source.url),
+    })),
+  };
+}
+
 function revalidateArticlePaths(slug?: string) {
   revalidatePath("/admin");
   revalidatePath("/articoli");
@@ -70,7 +88,7 @@ function validateEditorValues(
       };
     }
   }
-  return { ok: true, data: parsed.data };
+  return { ok: true, data: normalizeEditorValues(parsed.data) };
 }
 
 export async function listAdminArticlesAction(): Promise<MockArticle[]> {
