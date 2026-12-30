@@ -5,14 +5,10 @@ import {
   useMotionValue,
   AnimatePresence,
 } from "framer-motion";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 
 import { usePrefersReducedMotion } from "@/hooks/use-prefers-reduced-motion";
-import { damp, lerp } from "@/lib/motion/damp";
-import {
-  motionCursorFollowRate,
-  motionSpring,
-} from "@/lib/motion/tokens";
+import { motionDuration } from "@/lib/motion/tokens";
 
 type CursorMode = "default" | "link" | "cta" | "media" | "text" | "hidden";
 
@@ -29,7 +25,6 @@ export function CustomCursor() {
 
   const x = useMotionValue(-100);
   const y = useMotionValue(-100);
-  const targetRef = useRef({ x: -100, y: -100 });
 
   useEffect(() => {
     if (reduceMotion) return;
@@ -45,8 +40,8 @@ export function CustomCursor() {
     if (!enabled) return;
 
     const onMove = (event: MouseEvent) => {
-      targetRef.current.x = event.clientX;
-      targetRef.current.y = event.clientY;
+      x.set(event.clientX);
+      y.set(event.clientY);
       setVisible(true);
 
       const target = event.target as HTMLElement | null;
@@ -75,27 +70,6 @@ export function CustomCursor() {
       document.documentElement.removeEventListener("mouseleave", onLeave);
       document.documentElement.classList.remove("has-custom-cursor");
     };
-  }, [enabled]);
-
-  useEffect(() => {
-    if (!enabled) return;
-
-    let raf = 0;
-    let last = performance.now();
-
-    const tick = (now: number) => {
-      const dtFrames = Math.min((now - last) / (1000 / 60), 3);
-      last = now;
-      const ease = damp(motionCursorFollowRate, dtFrames);
-      const tx = targetRef.current.x;
-      const ty = targetRef.current.y;
-      x.set(lerp(x.get(), tx, ease));
-      y.set(lerp(y.get(), ty, ease));
-      raf = requestAnimationFrame(tick);
-    };
-
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
   }, [enabled, x, y]);
 
   if (!enabled || reduceMotion) return null;
@@ -105,15 +79,20 @@ export function CustomCursor() {
   const label =
     mode === "cta" ? "Vai" : mode === "media" ? "Apri" : mode === "link" ? "" : "";
 
+  const snapTransition = reduceMotion
+    ? { duration: 0 }
+    : { duration: motionDuration.instant, ease: "linear" as const };
+
   return (
     <AnimatePresence>
       {visible ? (
         <motion.div
           className="pointer-events-none fixed top-0 left-0 z-[100] -translate-x-1/2 -translate-y-1/2 mix-blend-difference"
           style={{ left: x, top: y }}
-          initial={{ opacity: 0, scale: 0.6 }}
-          animate={{ opacity: 1, scale: 1 }}
-          exit={{ opacity: 0, scale: 0.6 }}
+          initial={reduceMotion ? false : { opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={reduceMotion ? undefined : { opacity: 0 }}
+          transition={snapTransition}
           aria-hidden
         >
           <motion.div
@@ -123,12 +102,7 @@ export function CustomCursor() {
               height: size,
               opacity: mode === "text" ? 0.35 : 1,
             }}
-            transition={{
-              type: "spring",
-              ...motionSpring.cursor,
-              restDelta: 0.25,
-              restSpeed: 0.25,
-            }}
+            transition={snapTransition}
           >
             {label}
           </motion.div>
