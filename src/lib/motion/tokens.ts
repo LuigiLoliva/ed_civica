@@ -24,13 +24,10 @@ export const motionDuration = {
 
 export const motionSpring = {
   magnetic: { stiffness: 280, damping: 22, mass: 0.6 },
-  /** Dimensioni / morph del cursore (il follow usa damp in CustomCursor) */
+  /** Spring legacy (altri componenti); il cursore usa transizioni istantanee. */
   cursor: { stiffness: 140, damping: 26, mass: 0.75 },
   soft: { stiffness: 120, damping: 24, mass: 0.8 },
 } as const;
-
-/** Follow puntatore: più basso = più inerzia (damp per frame a 60fps). */
-export const motionCursorFollowRate = 0.088;
 
 /** Attributi data-* per cursore contestuale */
 export const cursorData = {
