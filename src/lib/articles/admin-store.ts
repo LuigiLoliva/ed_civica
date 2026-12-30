@@ -14,7 +14,7 @@ import {
 } from "@/lib/articles/image-url";
 import { estimateReadingMinutes } from "@/lib/articles/reading-time";
 import { canAccessAdmin, getCurrentProfile, isAdmin } from "@/lib/auth/roles";
-import { createWriteClient } from "@/lib/supabase/clients";
+import { createClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/supabase/service";
 import type { MockArticle, MockTopic } from "@/lib/mock/article-types";
 import type { ArticleEditorValues } from "@/lib/validations/article";
@@ -37,22 +37,18 @@ async function requireArticleClient() {
     throw new Error("Accesso admin negato");
   }
 
-  const write = await createWriteClient();
-  if (!write) {
-    throw new Error("Supabase non configurato");
+  // Solo client con cookie sessione: i trigger DB (es. publish) usano auth.uid()
+  // in public.is_admin(). Il service role lascia auth.uid() null e blocca la pubblicazione.
+  const supabase = await createClient();
+  const {
+    data: { user },
+    error,
+  } = await supabase.auth.getUser();
+  if (error || !user || user.id !== profile!.id) {
+    throw new Error("Sessione scaduta. Esci e accedi di nuovo.");
   }
 
-  if (write.mode !== "service") {
-    const {
-      data: { user },
-      error,
-    } = await write.client.auth.getUser();
-    if (error || !user || user.id !== profile!.id) {
-      throw new Error("Sessione scaduta. Esci e accedi di nuovo.");
-    }
-  }
-
-  return { supabase: write.client, profile: profile! };
+  return { supabase, profile: profile! };
 }
 
 export async function listAdminTopics(): Promise<MockTopic[]> {
