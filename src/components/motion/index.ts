@@ -1,5 +1,4 @@
 /** Primitive motion condivise — foundation Awwwards Voci Unite */
-export { CustomCursor } from "@/components/motion/custom-cursor";
 export { Magnetic } from "@/components/motion/magnetic";
 export { ParallaxLayer } from "@/components/motion/parallax-layer";
 export { PublicMotionRoot } from "@/components/motion/public-motion-root";

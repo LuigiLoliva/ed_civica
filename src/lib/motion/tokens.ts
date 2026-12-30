@@ -24,7 +24,7 @@ export const motionDuration = {
 
 export const motionSpring = {
   magnetic: { stiffness: 280, damping: 22, mass: 0.6 },
-  /** Spring legacy (altri componenti); il cursore usa transizioni istantanee. */
+  /** Micro-interazioni compatte (es. giochi). */
   cursor: { stiffness: 140, damping: 26, mass: 0.75 },
   soft: { stiffness: 120, damping: 24, mass: 0.8 },
 } as const;
